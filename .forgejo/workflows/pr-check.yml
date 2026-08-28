@@ -1,0 +1,68 @@
+# Reusable workflow: required PR checks -- commit-style enforcement +
+# build validation. title-check is identical for every language; build
+# takes the runner label and build command as inputs so this one file
+# covers Rust, C, and anything else that builds with a single shell
+# command.
+#
+# Caller usage:
+#   on:
+#     pull_request:
+#       types: [opened, edited, synchronize, reopened]
+#       branches: [main]
+#   jobs:
+#     call:
+#       uses: hcf-zone/hcf-workflows/.forgejo/workflows/pr-check.yml@v1
+#       with:
+#         runner_label: rust        # or: c
+#         build_command: cargo build --locked
+#       secrets: inherit
+name: pr-check
+
+on:
+  workflow_call:
+    inputs:
+      runner_label:
+        type: string
+        required: true
+        description: "runs-on label for the build job (e.g. rust, c)"
+      build_command:
+        type: string
+        required: true
+        description: "Shell command that builds the project (debug profile -- this is a fast correctness gate, not the release artifact)"
+
+jobs:
+  title-check:
+    runs-on: codeberg-tiny
+    steps:
+      - name: Check PR title format
+        # PR titles are attacker-controlled input -- interpolating
+        # ${{ github.event.pull_request.title }} straight into the run:
+        # script would be a command-injection vector. Route it through env
+        # instead.
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "$PR_TITLE" | grep -qE '^(feat|fix|chore)(\([a-z0-9_-]+\))?!?: .+'; then
+            echo "PR title must start with 'feat:', 'fix:', or 'chore:' (Conventional Commits format)." >&2
+            echo "Got: $PR_TITLE" >&2
+            exit 1
+          fi
+
+  build:
+    runs-on: ${{ inputs.runner_label }}
+    steps:
+      # Plain git instead of actions/checkout -- see tag-on-merge.yml for
+      # why (forgejo/forgejo#9431, sha256 repos). Full clone, not shallow:
+      # the PR head commit isn't necessarily reachable via a single-branch
+      # shallow fetch the way a tag is.
+      - name: Checkout PR head
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          git clone "https://codeberg.org/${GITHUB_REPOSITORY}.git" .
+          git checkout "$HEAD_SHA"
+
+      - name: Build
+        run: ${{ inputs.build_command }}

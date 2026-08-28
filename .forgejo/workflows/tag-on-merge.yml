@@ -1,0 +1,65 @@
+# Reusable workflow: auto-tag on push to main. Requires squash-merge as the
+# repo's only merge strategy -- the new HEAD commit's subject is then the PR
+# title (already validated by pr-check.yml's title-check job), which svu
+# reads alongside the tag history to classify the next semver bump. That
+# tag push is exactly what release.yml (also in this repo) listens for, so
+# a caller using both gets merge -> tag -> release with no other wiring.
+#
+# No inputs needed -- this step is identical for every language.
+#
+# Caller usage:
+#   on:
+#     push:
+#       branches: [main]
+#   jobs:
+#     call:
+#       uses: hcf-zone/hcf-workflows/.forgejo/workflows/tag-on-merge.yml@v1
+#       secrets: inherit
+name: tag-on-merge
+
+on:
+  workflow_call:
+    secrets:
+      RELEASE_TOKEN:
+        required: true
+
+jobs:
+  tag:
+    # Codeberg's own shared hosted runner -- just git + a static binary, no
+    # language toolchain needed. codeberg-tiny is 1 CPU/2GB/2min timeout;
+    # fine for a small repo's full clone + a version bump + push.
+    runs-on: codeberg-tiny
+    steps:
+      - name: Checkout main
+        # Full clone, not shallow -- svu needs the tag history to find the
+        # last release. Plain git, not actions/checkout: repos in this org
+        # use git's sha256 object format, which actions/checkout doesn't
+        # handle correctly against Forgejo/Codeberg yet (open upstream bug,
+        # forgejo/forgejo#9431).
+        run: git clone --branch main "https://codeberg.org/${GITHUB_REPOSITORY}.git" .
+
+      - name: Install svu
+        # caarlos0/svu: reads git tags + conventional-commit log, computes
+        # the next semver version. Static Go binary, no toolchain needed.
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/caarlos0/svu/releases/download/v3.4.0/svu_3.4.0_linux_amd64.tar.gz" \
+            | tar xz svu
+          chmod +x svu
+
+      - name: Compute and push next tag
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          # --always: chore-only merges still bump patch -- without it, svu
+          # leaves the version unchanged when nothing in the range is
+          # feat/fix/breaking (chore included).
+          NEW_TAG="$(./svu next --always)"
+          echo "Tagging ${NEW_TAG}"
+
+          git tag "$NEW_TAG"
+          # Header injection, not a token embedded in the remote URL, so it
+          # doesn't end up persisted in git config/`git remote -v`.
+          git -c http.extraHeader="Authorization: token ${RELEASE_TOKEN}" push origin "$NEW_TAG"

@@ -1,0 +1,87 @@
+# Reusable workflow: on a v* tag push, build, package the binary into a
+# Codeberg Release asset, and upload it. Naming convention:
+#   <repo-name>-<os>-<arch>.tar.gz  (contains just the binary)
+#   checksums.txt                  (sha256 of every asset in the release)
+# which is what hcf-cli's `install` subcommand expects to find.
+#
+# Only linux-x86_64 today -- the only arch our self-hosted runner builds
+# natively (see hcf-kube-base's components/09-build). Add a target-arch
+# input + matrix once a second target is actually needed.
+#
+# Caller usage:
+#   on:
+#     push:
+#       tags: ["v*"]
+#   jobs:
+#     call:
+#       uses: hcf-zone/hcf-workflows/.forgejo/workflows/release.yml@v1
+#       with:
+#         runner_label: rust                          # or: c
+#         build_command: cargo build --release --locked
+#         binary_path: target/release/hcf-cli          # path to the built binary
+#       secrets: inherit
+name: release
+
+on:
+  workflow_call:
+    inputs:
+      runner_label:
+        type: string
+        required: true
+        description: "runs-on label for the build job (e.g. rust, c)"
+      build_command:
+        type: string
+        required: true
+        description: "Shell command that produces the release binary"
+      binary_path:
+        type: string
+        required: true
+        description: "Path (relative to repo root) to the binary build_command produces"
+    secrets:
+      RELEASE_TOKEN:
+        required: true
+
+jobs:
+  release:
+    runs-on: ${{ inputs.runner_label }}
+    steps:
+      # Plain git instead of actions/checkout -- this org's repos use git's
+      # sha256 object format, which actions/checkout doesn't handle
+      # correctly against Forgejo/Codeberg yet (it resolves the ref to a
+      # full object ID, then fetches that ID as if it were a ref name,
+      # which the server rejects -- open upstream bug,
+      # forgejo/forgejo#9431). `git clone` has no such issue: it
+      # negotiates object format with the remote itself.
+      - name: Checkout
+        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://codeberg.org/${GITHUB_REPOSITORY}.git" .
+
+      - name: Build
+        run: ${{ inputs.build_command }}
+
+      - name: Package release asset
+        env:
+          BINARY_PATH: ${{ inputs.binary_path }}
+        run: |
+          set -euo pipefail
+          # Assumes the built binary's name == the repo name -- true for
+          # every hcf-zone project today; keep them in sync.
+          project="${GITHUB_REPOSITORY##*/}"
+          asset="${project}-linux-x86_64"
+
+          staging="$(mktemp -d)/${asset}"
+          mkdir -p "${staging}"
+          cp "${BINARY_PATH}" "${staging}/"
+          tar -C "$(dirname "${staging}")" -czf "${asset}.tar.gz" "${asset}"
+
+          mkdir -p dist/release
+          mv "${asset}.tar.gz" dist/release/
+          ( cd dist/release && sha256sum ./*.tar.gz > checksums.txt )
+
+      - uses: actions/forgejo-release@v2.13.4
+        with:
+          direction: upload
+          url: https://codeberg.org
+          repo: ${{ github.repository }}
+          tag: ${{ github.ref_name }}
+          token: ${{ secrets.RELEASE_TOKEN }}
+          release-dir: dist/release
