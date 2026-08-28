@@ -47,11 +47,11 @@ jobs:
     steps:
       # Needed for the forgejo-release step
       - name: Install prerequisites
-	        run: |
-	          set -euo pipefail
-	          apt-get update
-	          apt-get install -y --no-install-recommends git nodejs ca-certificates
-	          rm -rf /var/lib/apt/lists/*
+        run: |
+          set -euo pipefail
+          apt-get update
+          apt-get install -y --no-install-recommends git nodejs ca-certificates
+          rm -rf /var/lib/apt/lists/*
 
       # Plain git instead of actions/checkout -- this org's repos use git's
       # sha256 object format, which actions/checkout doesn't handle
