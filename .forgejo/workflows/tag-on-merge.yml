@@ -53,6 +53,17 @@ jobs:
         run: |
           set -euo pipefail
 
+          # `secrets: inherit` silently passes an empty string when the
+          # caller repo can't see RELEASE_TOKEN (e.g. it's defined on the
+          # org but the caller lives under a personal account). Without
+          # this guard that surfaces as git prompting for a username and
+          # dying with "could not read Username" -- fail with the real
+          # reason instead.
+          if [ -z "${RELEASE_TOKEN:-}" ]; then
+            echo "RELEASE_TOKEN is empty -- define it as a secret on the calling repo (or its owner) with write:repository scope." >&2
+            exit 1
+          fi
+
           # --always: chore-only merges still bump patch -- without it, svu
           # leaves the version unchanged when nothing in the range is
           # feat/fix/breaking (chore included).
@@ -62,4 +73,8 @@ jobs:
           git tag "$NEW_TAG"
           # Header injection, not a token embedded in the remote URL, so it
           # doesn't end up persisted in git config/`git remote -v`.
-          git -c http.extraHeader="Authorization: token ${RELEASE_TOKEN}" push origin "$NEW_TAG"
+          # GIT_TERMINAL_PROMPT=0: if the token is present but rejected,
+          # fail on the 401 rather than falling back to an interactive
+          # credential prompt.
+          GIT_TERMINAL_PROMPT=0 \
+            git -c http.extraHeader="Authorization: token ${RELEASE_TOKEN}" push origin "$NEW_TAG"
