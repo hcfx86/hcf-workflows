@@ -1,22 +1,6 @@
-# Reusable workflow: required PR checks -- commit-style enforcement +
-# build validation. title-check is identical for every language; build
-# takes the runner label and build command as inputs so this one file
-# covers Rust, C, and anything else that builds with a single shell
-# command.
-#
-# Caller usage:
-#   on:
-#     pull_request:
-#       types: [opened, edited, synchronize, reopened]
-#       branches: [main]
-#   jobs:
-#     call:
-#       uses: hcf-zone/hcf-workflows/.forgejo/workflows/pr-check.yml@v1
-#       with:
-#         runner_label: rust        # or: c
-#         build_command: cargo build --locked
-#         install_build_depls_command: npm ci   # optional, omit if nothing to install
-#       secrets: inherit
+# To gate merges on this, require the `pr-check / build (pull_request)`
+# status check in the caller repo's branch protection for main -- the
+# build job fails if any of fmt check, build, lint or tests fail.
 name: pr-check
 
 on:
@@ -35,6 +19,21 @@ on:
         required: false
         default: ""
         description: "Optional shell command run before build_command to fetch dependencies (e.g. npm ci). Skipped when empty."
+      fmt_check_command:
+        type: string
+        required: false
+        default: ""
+        description: "Optional shell command run before build_command to check formatting (e.g. cargo fmt --check). Skipped when empty."
+      lint_command:
+        type: string
+        required: false
+        default: ""
+        description: "Optional shell command run after build_command to lint the project (e.g. cargo clippy). Skipped when empty. May span several lines; the first failing one fails the job."
+      test_command:
+        type: string
+        required: false
+        default: ""
+        description: "Optional shell command run after lint_command to validate the build (e.g. cargo test). Skipped when empty. May span several lines; the first failing one fails the job."
 
 jobs:
   title-check:
@@ -70,12 +69,24 @@ jobs:
           git clone "https://codeberg.org/${GITHUB_REPOSITORY}.git" .
           git checkout "$HEAD_SHA"
 
-      # Most projects build straight from a checkout; the ones that don't
-      # (node, python, ...) set install_build_deps_command and get this step, the rest
-      # skip it entirely.
       - name: Install dependencies
         if: inputs.install_build_deps_command != ''
         run: ${{ inputs.install_build_deps_command }}
 
+      - name: Fmt check
+        if: inputs.fmt_check_command != ''
+        shell: bash
+        run: ${{ inputs.fmt_check_command }}
+
       - name: Build
         run: ${{ inputs.build_command }}
+
+      - name: Lint
+        if: inputs.lint_command != ''
+        shell: bash
+        run: ${{ inputs.lint_command }}
+
+      - name: Test
+        if: inputs.test_command != ''
+        shell: bash
+        run: ${{ inputs.test_command }}

@@ -1,26 +1,3 @@
-# Reusable workflow: on a v* tag push, build, package the binary into a
-# Codeberg Release asset, and upload it. Naming convention:
-#   <repo-name>-<os>-<arch>.tar.gz  (contains just the binary)
-#   checksums.txt                  (sha256 of every asset in the release)
-# which is what hcf-cli's `install` subcommand expects to find.
-#
-# Only linux-x86_64 today -- the only arch our self-hosted runner builds
-# natively (see hcf-kube-base's components/09-build). Add a target-arch
-# input + matrix once a second target is actually needed.
-#
-# Caller usage:
-#   on:
-#     push:
-#       tags: ["v*"]
-#   jobs:
-#     call:
-#       uses: hcf-zone/hcf-workflows/.forgejo/workflows/release.yml@v1
-#       with:
-#         runner_label: rust                          # or: c
-#         build_command: cargo build --release --locked
-#         binary_path: target/release/hcf-cli          # path to the built binary
-#         install_build_deps_command: npm ci                      # optional, omit if nothing to install
-#       secrets: inherit
 name: release
 
 on:
@@ -70,9 +47,6 @@ jobs:
       - name: Checkout
         run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://codeberg.org/${GITHUB_REPOSITORY}.git" .
 
-      # Most projects build straight from a checkout; the ones that don't
-      # (node, python, ...) set install_build_deps_command and get this step, the rest
-      # skip it entirely.
       - name: Install dependencies
         if: inputs.install_build_deps_command != ''
         run: ${{ inputs.install_build_deps_command }}

@@ -1,20 +1,3 @@
-# Reusable workflow: auto-tag on push to main. Requires squash-merge as the
-# repo's only merge strategy -- the new HEAD commit's subject is then the PR
-# title (already validated by pr-check.yml's title-check job), which svu
-# reads alongside the tag history to classify the next semver bump. That
-# tag push is exactly what release.yml (also in this repo) listens for, so
-# a caller using both gets merge -> tag -> release with no other wiring.
-#
-# No inputs needed -- this step is identical for every language.
-#
-# Caller usage:
-#   on:
-#     push:
-#       branches: [main]
-#   jobs:
-#     call:
-#       uses: hcf-zone/hcf-workflows/.forgejo/workflows/tag-on-merge.yml@v1
-#       secrets: inherit
 name: tag-on-merge
 
 on:
