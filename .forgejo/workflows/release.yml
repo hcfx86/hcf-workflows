@@ -47,12 +47,12 @@ jobs:
       - name: Checkout
         run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://codeberg.org/${GITHUB_REPOSITORY}.git" .
 
-      # binary_path is relative to the repo root, so the build has to write
-      # there whatever the runner's own environment sets. Explicit rather than
-      # left to cargo's default: pr-check.yml points this same variable at a
-      # shared cache volume, and a release asset should come from a clean
-      # build of this tag, not a directory other branches wrote to.
-      - name: Keep the release build out of any shared cache
+      # The rust runner points CARGO_TARGET_DIR at a shared cache volume for
+      # every job, so this override is what keeps the build writing where
+      # binary_path, relative to the repo root, looks for it. Not optional
+      # like pr-check.yml's: a release asset should come from a clean build of
+      # this tag, not a directory other branches wrote to.
+      - name: Keep the release build out of the shared cache
         run: echo "CARGO_TARGET_DIR=target" >> "$GITHUB_ENV"
 
       - name: Install dependencies

@@ -38,7 +38,7 @@ on:
         type: boolean
         required: false
         default: true
-        description: "Point CARGO_TARGET_DIR at the rust runner's shared cache volume so a PR doesn't recompile every dependency. Rust callers only; the variable is ignored elsewhere, and on a runner without the volume cargo just builds into a throwaway directory. Set false to build into the repo's own target/, which is how you rule the cache out when a build fails oddly."
+        description: "Whether to keep the shared CARGO_TARGET_DIR the rust runner sets, so a PR doesn't recompile every dependency. Set false to build into the repo's own target/ instead, which is how you rule the cache out when a build fails oddly. No effect on a runner that sets no cache of its own, or for a language that ignores the variable."
 
 jobs:
   title-check:
@@ -74,14 +74,14 @@ jobs:
           git clone "https://codeberg.org/${GITHUB_REPOSITORY}.git" .
           git checkout "$HEAD_SHA"
 
-      # A step of its own rather than part of the install command below:
-      # that one is skipped when a caller passes none, which would hand the
-      # cache to some callers and not others. release.yml points the same
-      # variable the other way, so neither job depends on what the runner's
-      # own environment happens to set.
-      - name: Point cargo at the runner cache
-        if: inputs.cargo_target_cache
-        run: echo "CARGO_TARGET_DIR=/cargo-target" >> "$GITHUB_ENV"
+      # The rust runner points CARGO_TARGET_DIR at a shared cache volume for
+      # every job, so the cache is the default and this only opts out of it.
+      # A step of its own rather than part of the install command below: that
+      # one is skipped when a caller passes none, which would leave the opt-out
+      # working for some callers and not others.
+      - name: Build into the repo's own target dir
+        if: inputs.cargo_target_cache == false
+        run: echo "CARGO_TARGET_DIR=target" >> "$GITHUB_ENV"
 
       - name: Install dependencies
         if: inputs.install_build_deps_command != ''
