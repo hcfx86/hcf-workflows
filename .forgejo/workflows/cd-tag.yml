@@ -1,10 +1,10 @@
 name: cd-tag
 
 on:
+  # RELEASE_TOKEN comes from the caller's `secrets: inherit`. Not declared
+  # under workflow_call: Forgejo only accepts inputs and outputs there, and
+  # fails every event in this repo trying to parse it.
   workflow_call:
-    secrets:
-      RELEASE_TOKEN:
-        required: true
 
 jobs:
   tag:

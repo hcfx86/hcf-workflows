@@ -1,6 +1,8 @@
 name: cd-release
 
 on:
+  # RELEASE_TOKEN comes from the caller's `secrets: inherit` -- see cd-tag.yml
+  # for why it isn't declared here.
   workflow_call:
     inputs:
       runner_label:
@@ -20,14 +22,22 @@ on:
         required: false
         default: ""
         description: "Optional shell command run before build_command to fetch dependencies (e.g. npm ci). Skipped when empty."
-    secrets:
-      RELEASE_TOKEN:
-        required: true
 
 jobs:
   release:
     runs-on: ${{ inputs.runner_label }}
     steps:
+      # Fail before the build, not at the upload after it -- see cd-tag.yml's
+      # matching check for why the token can arrive empty.
+      - name: Check RELEASE_TOKEN
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+        run: |
+          if [ -z "${RELEASE_TOKEN:-}" ]; then
+            echo "RELEASE_TOKEN is empty -- define it as a secret on the calling repo (or its owner) with write:repository scope." >&2
+            exit 1
+          fi
+
       # Needed for actions/checkout and the forgejo-release step, both Node
       # actions; a toolchain image like rust ships no Node.
       - name: Install Node action prerequisites
