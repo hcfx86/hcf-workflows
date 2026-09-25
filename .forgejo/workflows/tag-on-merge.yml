@@ -24,9 +24,12 @@ jobs:
       - name: Install svu
         # caarlos0/svu: reads git tags + conventional-commit log, computes
         # the next semver version. Static Go binary, no toolchain needed.
+        env:
+          # renovate: datasource=github-releases depName=caarlos0/svu extractVersion=^v(?<version>.+)$
+          SVU_VERSION: "3.4.0"
         run: |
           set -euo pipefail
-          curl -fsSL "https://github.com/caarlos0/svu/releases/download/v3.4.0/svu_3.4.0_linux_amd64.tar.gz" \
+          curl -fsSL "https://github.com/caarlos0/svu/releases/download/v${SVU_VERSION}/svu_${SVU_VERSION}_linux_amd64.tar.gz" \
             | tar xz svu
           chmod +x svu
 
