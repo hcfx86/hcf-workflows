@@ -47,6 +47,14 @@ jobs:
       - name: Checkout
         run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://codeberg.org/${GITHUB_REPOSITORY}.git" .
 
+      # binary_path is relative to the repo root, so the build has to write
+      # there whatever the runner's own environment sets. Explicit rather than
+      # left to cargo's default: pr-check.yml points this same variable at a
+      # shared cache volume, and a release asset should come from a clean
+      # build of this tag, not a directory other branches wrote to.
+      - name: Keep the release build out of any shared cache
+        run: echo "CARGO_TARGET_DIR=target" >> "$GITHUB_ENV"
+
       - name: Install dependencies
         if: inputs.install_build_deps_command != ''
         run: ${{ inputs.install_build_deps_command }}
