@@ -1,4 +1,4 @@
-name: tag-on-merge
+name: cd-tag
 
 on:
   workflow_call:
@@ -13,13 +13,14 @@ jobs:
     # fine for a small repo's full clone + a version bump + push.
     runs-on: codeberg-tiny
     steps:
-      - name: Checkout main
-        # Full clone, not shallow -- svu needs the tag history to find the
-        # last release. Plain git, not actions/checkout: repos in this org
-        # use git's sha256 object format, which actions/checkout doesn't
-        # handle correctly against Forgejo/Codeberg yet (open upstream bug,
-        # forgejo/forgejo#9431).
-        run: git clone --branch main "https://codeberg.org/${GITHUB_REPOSITORY}.git" .
+      - uses: actions/checkout@v7
+        with:
+          # Full history, not shallow -- svu needs the tags to find the last
+          # release.
+          fetch-depth: 0
+          # The tag is pushed with RELEASE_TOKEN below; a persisted
+          # github.token header would be sent alongside it.
+          persist-credentials: false
 
       - name: Install svu
         # caarlos0/svu: reads git tags + conventional-commit log, computes
@@ -50,10 +51,16 @@ jobs:
             exit 1
           fi
 
-          # --always: chore-only merges still bump patch -- without it, svu
-          # leaves the version unchanged when nothing in the range is
-          # feat/fix/breaking (chore included).
-          NEW_TAG="$(./svu next --always)"
+          # No --always: that bumps patch even when nothing since the last tag
+          # is feat/fix/breaking, so a chore-only merge tagged a release and
+          # the tag push ran cd-release.yml. Without it svu returns the current
+          # version, which is how a chore-only merge is recognised.
+          CURRENT_TAG="$(./svu current)"
+          NEW_TAG="$(./svu next)"
+          if [ "$NEW_TAG" = "$CURRENT_TAG" ]; then
+            echo "No feat/fix/breaking commits since ${CURRENT_TAG} -- not tagging."
+            exit 0
+          fi
           echo "Tagging ${NEW_TAG}"
 
           git tag "$NEW_TAG"

@@ -1,7 +1,8 @@
-# To gate merges on this, require the `pr-check / build (pull_request)`
-# status check in the caller repo's branch protection for main -- the
-# build job fails if any of fmt check, build, lint or tests fail.
-name: pr-check
+# To gate merges on this, name the caller workflow `ci-build` and require
+# `ci-build / check (pull_request)` in its branch protection for main -- the
+# check job fails if any of fmt check, build, lint or tests fail. The PR
+# title is checked by ci-title.yml, which every repo calls on its own.
+name: ci-build
 
 on:
   workflow_call:
@@ -41,38 +42,21 @@ on:
         description: "Whether to keep the shared CARGO_TARGET_DIR the rust runner sets, so a PR doesn't recompile every dependency. Set false to build into the repo's own target/ instead, which is how you rule the cache out when a build fails oddly. No effect on a runner that sets no cache of its own, or for a language that ignores the variable."
 
 jobs:
-  title-check:
-    runs-on: codeberg-tiny
-    steps:
-      - name: Check PR title format
-        # PR titles are attacker-controlled input -- interpolating
-        # ${{ github.event.pull_request.title }} straight into the run:
-        # script would be a command-injection vector. Route it through env
-        # instead.
-        env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
-        run: |
-          set -euo pipefail
-          if ! printf '%s' "$PR_TITLE" | grep -qE '^(feat|fix|chore)(\([a-z0-9_-]+\))?!?: .+'; then
-            echo "PR title must start with 'feat:', 'fix:', or 'chore:' (Conventional Commits format)." >&2
-            echo "Got: $PR_TITLE" >&2
-            exit 1
-          fi
-
-  build:
+  check:
     runs-on: ${{ inputs.runner_label }}
     steps:
-      # Plain git instead of actions/checkout -- see tag-on-merge.yml for
-      # why (forgejo/forgejo#9431, sha256 repos). Full clone, not shallow:
-      # the PR head commit isn't necessarily reachable via a single-branch
-      # shallow fetch the way a tag is.
-      - name: Checkout PR head
-        env:
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      # actions/checkout is a Node action, and a toolchain image like rust
+      # ships no Node. Skipped on an image that has it.
+      - name: Install Node for actions/checkout
         run: |
           set -euo pipefail
-          git clone "https://codeberg.org/${GITHUB_REPOSITORY}.git" .
-          git checkout "$HEAD_SHA"
+          if ! command -v node >/dev/null; then
+            apt-get update -qq
+            apt-get install -y --no-install-recommends nodejs
+            rm -rf /var/lib/apt/lists/*
+          fi
+
+      - uses: actions/checkout@v7
 
       # The rust runner points CARGO_TARGET_DIR at a shared cache volume for
       # every job, so the cache is the default and this only opts out of it.

@@ -1,0 +1,61 @@
+# To gate merges on this, name the caller workflow `ci-validate` and require
+# `ci-validate / check (pull_request)` in its branch protection for main.
+# The check job fails if `nix flake check` fails -- which evaluates every
+# nixosConfiguration and builds every check -- or if any configuration in
+# nixos_configurations doesn't build.
+name: ci-nix
+
+on:
+  workflow_call:
+    inputs:
+      runner_label:
+        type: string
+        required: false
+        default: nix
+        description: "runs-on label for the job. Needs nix and git; the nix runner is nixos/nix."
+      nixos_configurations:
+        type: string
+        required: false
+        default: ""
+        description: "nixosConfigurations to build, separated by spaces or newlines (e.g. box1). Skipped when empty: flake check still evaluates them, but only a build catches a package that fails to build."
+
+jobs:
+  check:
+    # hcf-kube-base's in-cluster runner has no KVM, so NixOS VM tests can't
+    # be flake checks here -- keep them out of `checks` and run them locally.
+    runs-on: ${{ inputs.runner_label }}
+    env:
+      # The job already runs in a container, where Nix's build sandbox
+      # can't set up its namespaces.
+      NIX_CONFIG: |
+        experimental-features = nix-command flakes
+        sandbox = false
+    steps:
+      # By hand: the nixos/nix image has git but no Node for
+      # actions/checkout. The token is in the fetch URL, not a remote, so it
+      # isn't persisted in .git/config.
+      - name: Check out the pull request
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          git init -q .
+          git fetch -q --depth 1 \
+            "https://oauth2:${TOKEN}@codeberg.org/${GITHUB_REPOSITORY}.git" \
+            "${GITHUB_REF}"
+          git checkout -q FETCH_HEAD
+
+      - name: Flake checks
+        run: nix flake check --print-build-logs
+
+      - name: Build the NixOS configurations
+        if: inputs.nixos_configurations != ''
+        env:
+          CONFIGURATIONS: ${{ inputs.nixos_configurations }}
+        run: |
+          set -eu
+          for name in $CONFIGURATIONS; do
+            echo "building nixosConfigurations.${name}"
+            nix build --print-build-logs --no-link \
+              ".#nixosConfigurations.${name}.config.system.build.toplevel"
+          done

@@ -1,0 +1,83 @@
+# To gate merges on this, name the caller workflow `ci-validate` and require
+# `ci-validate / check (pull_request)` in its branch protection for main.
+# The check job fails if any file isn't `terraform fmt`-clean, any root
+# module fails `terraform validate`, or tflint reports an issue. Nothing here
+# plans or applies: no backend is initialised and no provider credentials
+# are needed.
+name: ci-terraform
+
+on:
+  workflow_call:
+    inputs:
+      runner_label:
+        type: string
+        required: false
+        default: node
+        description: "runs-on label for the job. Any Debian-based image with curl and git works; terraform and tflint are installed by the job."
+
+env:
+  # renovate: datasource=github-releases depName=hashicorp/terraform extractVersion=^v(?<version>.+)$
+  TERRAFORM_VERSION: "1.16.4"
+  # renovate: datasource=github-releases depName=terraform-linters/tflint extractVersion=^v(?<version>.+)$
+  TFLINT_VERSION: "0.64.0"
+
+jobs:
+  check:
+    runs-on: ${{ inputs.runner_label }}
+    env:
+      # One download per provider version rather than per root module.
+      TF_PLUGIN_CACHE_DIR: /tmp/terraform-plugin-cache
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install terraform and tflint
+        run: |
+          set -euo pipefail
+          if ! command -v unzip >/dev/null; then
+            apt-get update -qq
+            apt-get install -y --no-install-recommends unzip
+          fi
+          curl -fsSLo terraform.zip "https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/terraform_${TERRAFORM_VERSION}_linux_amd64.zip"
+          curl -fsSLo tflint.zip "https://github.com/terraform-linters/tflint/releases/download/v${TFLINT_VERSION}/tflint_linux_amd64.zip"
+          unzip -o -q terraform.zip terraform -d /usr/local/bin
+          unzip -o -q tflint.zip tflint -d /usr/local/bin
+          rm terraform.zip tflint.zip
+          mkdir -p "$TF_PLUGIN_CACHE_DIR"
+          terraform version
+          tflint --version
+
+      - name: Fmt check
+        run: terraform fmt -check -recursive -diff
+
+      - name: Validate every root module
+        # Every directory holding a tracked .tf file counts as a root module.
+        # -backend=false: no state, no credentials. -lockfile=readonly: a PR
+        # whose providers don't match its committed .terraform.lock.hcl fails
+        # here rather than at the next apply. Keeps going after a failure so
+        # one run reports every broken module.
+        run: |
+          set -uo pipefail
+          failed=""
+          for dir in $(git ls-files '*.tf' | xargs -rn1 dirname | sort -u); do
+            echo "::group::${dir}"
+            if terraform -chdir="$dir" init -backend=false -lockfile=readonly -input=false -no-color \
+                && terraform -chdir="$dir" validate -no-color; then
+              echo "::endgroup::"
+            else
+              echo "::endgroup::"
+              echo "::error::terraform validate failed in ${dir}"
+              failed="${failed} ${dir}"
+            fi
+          done
+          if [ -n "$failed" ]; then
+            echo "Failed:${failed}" >&2
+            exit 1
+          fi
+
+      - name: Lint
+        # --init fetches the plugin rulesets any .tflint.hcl declares; without
+        # one, tflint runs its bundled terraform ruleset. Warnings fail too.
+        run: |
+          set -euo pipefail
+          tflint --init --recursive
+          tflint --recursive

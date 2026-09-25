@@ -1,4 +1,4 @@
-name: release
+name: cd-release
 
 on:
   workflow_call:
@@ -28,29 +28,24 @@ jobs:
   release:
     runs-on: ${{ inputs.runner_label }}
     steps:
-      # Needed for the forgejo-release step
-      - name: Install forgejo-release prerequisites
+      # Needed for actions/checkout and the forgejo-release step, both Node
+      # actions; a toolchain image like rust ships no Node.
+      - name: Install Node action prerequisites
         run: |
           set -euo pipefail
           apt-get update
           apt-get install -y --no-install-recommends git nodejs ca-certificates
           rm -rf /var/lib/apt/lists/*
 
-      # Plain git instead of actions/checkout -- this org's repos use git's
-      # sha256 object format, which actions/checkout doesn't handle
-      # correctly against Forgejo/Codeberg yet (it resolves the ref to a
-      # full object ID, then fetches that ID as if it were a ref name,
-      # which the server rejects -- open upstream bug,
-      # forgejo/forgejo#9431). `git clone` has no such issue: it
-      # negotiates object format with the remote itself.
-      # - uses: actions/checkout@v4
-      - name: Checkout
-        run: git clone --depth 1 --branch "$GITHUB_REF_NAME" "https://codeberg.org/${GITHUB_REPOSITORY}.git" .
+      # Not usable from hcf-workflows itself: it's a sha256 repo, which
+      # actions/checkout doesn't handle against Forgejo yet
+      # (forgejo/forgejo#9431). Every caller is sha1.
+      - uses: actions/checkout@v7
 
       # The rust runner points CARGO_TARGET_DIR at a shared cache volume for
       # every job, so this override is what keeps the build writing where
       # binary_path, relative to the repo root, looks for it. Not optional
-      # like pr-check.yml's: a release asset should come from a clean build of
+      # like ci-build.yml's: a release asset should come from a clean build of
       # this tag, not a directory other branches wrote to.
       - name: Keep the release build out of the shared cache
         run: echo "CARGO_TARGET_DIR=target" >> "$GITHUB_ENV"
