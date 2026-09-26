@@ -40,7 +40,7 @@ jobs:
       - name: Install svu
         env:
           # renovate: datasource=github-releases depName=caarlos0/svu extractVersion=^v(?<version>.+)$
-          SVU_VERSION: "3.4.0"
+          SVU_VERSION: "3.4.1"
         run: |
           set -euo pipefail
           curl -fsSL "https://github.com/caarlos0/svu/releases/download/v${SVU_VERSION}/svu_${SVU_VERSION}_linux_amd64.tar.gz" \
