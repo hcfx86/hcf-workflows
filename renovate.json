@@ -2,5 +2,14 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "local>hcf-zone/renovate-config"
+  ],
+  "packageRules": [
+    {
+      "description": "fix(deps), so cd-tag releases updates to callers. A packageRule because config:recommended's chore rule overrides a top-level semanticCommitType.",
+      "matchPackageNames": [
+        "*"
+      ],
+      "semanticCommitType": "fix"
+    }
   ]
 }

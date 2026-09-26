@@ -1,30 +1,43 @@
 name: cd-tag
 
 on:
-  # RELEASE_TOKEN comes from the caller's `secrets: inherit`. Not declared
-  # under workflow_call: Forgejo only accepts inputs and outputs there, and
-  # fails every event in this repo trying to parse it.
+  # RELEASE_TOKEN comes from the caller's `secrets: inherit`; declaring it under
+  # workflow_call makes Forgejo fail to parse this repo's workflows.
   workflow_call:
+  # Tags this repo's own merges without a wrapper.
+  push:
+    branches: [main]
 
 jobs:
   tag:
-    # Codeberg's own shared hosted runner -- just git + a static binary, no
-    # language toolchain needed. codeberg-tiny is 1 CPU/2GB/2min timeout;
-    # fine for a small repo's full clone + a version bump + push.
+    # No toolchain needed, so Codeberg's shared tiny runner is enough.
     runs-on: codeberg-tiny
     steps:
+      # hcf-workflows is sha256, which actions/checkout can't fetch (forgejo/forgejo#9431).
       - uses: actions/checkout@v7
+        if: github.repository != 'hcf-zone/hcf-workflows'
         with:
-          # Full history, not shallow -- svu needs the tags to find the last
-          # release.
+          # svu needs every tag to find the last release.
           fetch-depth: 0
-          # The tag is pushed with RELEASE_TOKEN below; a persisted
-          # github.token header would be sent alongside it.
+          # The tag push sends RELEASE_TOKEN; a persisted github.token would go too.
           persist-credentials: false
 
+      - name: Check out hcf-workflows
+        if: github.repository == 'hcf-zone/hcf-workflows'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # fetch can't convert a sha1 repo, and plain `git init` makes one.
+          git init -q --object-format=sha256 .
+          # Token only in the fetch URL, so it isn't persisted in .git/config.
+          git remote add origin "https://codeberg.org/${GITHUB_REPOSITORY}.git"
+          git fetch -q --tags \
+            "https://oauth2:${TOKEN}@codeberg.org/${GITHUB_REPOSITORY}.git" \
+            "${GITHUB_REF}"
+          git checkout -q FETCH_HEAD
+
       - name: Install svu
-        # caarlos0/svu: reads git tags + conventional-commit log, computes
-        # the next semver version. Static Go binary, no toolchain needed.
         env:
           # renovate: datasource=github-releases depName=caarlos0/svu extractVersion=^v(?<version>.+)$
           SVU_VERSION: "3.4.0"
@@ -40,21 +53,14 @@ jobs:
         run: |
           set -euo pipefail
 
-          # `secrets: inherit` silently passes an empty string when the
-          # caller repo can't see RELEASE_TOKEN (e.g. it's defined on the
-          # org but the caller lives under a personal account). Without
-          # this guard that surfaces as git prompting for a username and
-          # dying with "could not read Username" -- fail with the real
-          # reason instead.
+          # `secrets: inherit` passes "" when the caller can't see the secret;
+          # fail with that instead of git's "could not read Username".
           if [ -z "${RELEASE_TOKEN:-}" ]; then
             echo "RELEASE_TOKEN is empty -- define it as a secret on the calling repo (or its owner) with write:repository scope." >&2
             exit 1
           fi
 
-          # No --always: that bumps patch even when nothing since the last tag
-          # is feat/fix/breaking, so a chore-only merge tagged a release and
-          # the tag push ran cd-release.yml. Without it svu returns the current
-          # version, which is how a chore-only merge is recognised.
+          # No --always: it bumps patch on chore-only merges, releasing nothing new.
           CURRENT_TAG="$(./svu current)"
           NEW_TAG="$(./svu next)"
           if [ "$NEW_TAG" = "$CURRENT_TAG" ]; then
@@ -64,10 +70,7 @@ jobs:
           echo "Tagging ${NEW_TAG}"
 
           git tag "$NEW_TAG"
-          # Header injection, not a token embedded in the remote URL, so it
-          # doesn't end up persisted in git config/`git remote -v`.
-          # GIT_TERMINAL_PROMPT=0: if the token is present but rejected,
-          # fail on the 401 rather than falling back to an interactive
-          # credential prompt.
+          # Header, not URL, so the token isn't persisted; no prompt, so a
+          # rejected token fails on the 401.
           GIT_TERMINAL_PROMPT=0 \
             git -c http.extraHeader="Authorization: token ${RELEASE_TOKEN}" push origin "$NEW_TAG"

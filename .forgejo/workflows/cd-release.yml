@@ -1,8 +1,7 @@
 name: cd-release
 
 on:
-  # RELEASE_TOKEN comes from the caller's `secrets: inherit` -- see cd-tag.yml
-  # for why it isn't declared here.
+  # RELEASE_TOKEN comes from the caller's `secrets: inherit` (see cd-tag.yml).
   workflow_call:
     inputs:
       runner_label:
@@ -27,8 +26,7 @@ jobs:
   release:
     runs-on: ${{ inputs.runner_label }}
     steps:
-      # Fail before the build, not at the upload after it -- see cd-tag.yml's
-      # matching check for why the token can arrive empty.
+      # Fail before the build, not at the upload (see cd-tag.yml for why it can be empty).
       - name: Check RELEASE_TOKEN
         env:
           RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
@@ -38,8 +36,7 @@ jobs:
             exit 1
           fi
 
-      # Needed for actions/checkout and the forgejo-release step, both Node
-      # actions; a toolchain image like rust ships no Node.
+      # checkout and forgejo-release are Node actions; toolchain images like rust have no Node.
       - name: Install Node action prerequisites
         run: |
           set -euo pipefail
@@ -47,16 +44,10 @@ jobs:
           apt-get install -y --no-install-recommends git nodejs ca-certificates
           rm -rf /var/lib/apt/lists/*
 
-      # Not usable from hcf-workflows itself: it's a sha256 repo, which
-      # actions/checkout doesn't handle against Forgejo yet
-      # (forgejo/forgejo#9431). Every caller is sha1.
       - uses: actions/checkout@v7
 
-      # The rust runner points CARGO_TARGET_DIR at a shared cache volume for
-      # every job, so this override is what keeps the build writing where
-      # binary_path, relative to the repo root, looks for it. Not optional
-      # like ci-build.yml's: a release asset should come from a clean build of
-      # this tag, not a directory other branches wrote to.
+      # The rust runner's shared CARGO_TARGET_DIR would build outside binary_path, and
+      # a release should be a clean build of the tag, not reuse other branches' output.
       - name: Keep the release build out of the shared cache
         run: echo "CARGO_TARGET_DIR=target" >> "$GITHUB_ENV"
 
@@ -72,8 +63,7 @@ jobs:
           BINARY_PATH: ${{ inputs.binary_path }}
         run: |
           set -euo pipefail
-          # Assumes the built binary's name == the repo name -- true for
-          # every hcf-zone project today; keep them in sync.
+          # Assumes the binary is named after the repo.
           project="${GITHUB_REPOSITORY##*/}"
           asset="${project}-linux-x86_64"
 

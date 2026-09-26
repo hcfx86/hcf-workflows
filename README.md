@@ -31,7 +31,7 @@ wrapper's `name:` plus the job, so branch rules differ by at most one line.
 | Terraform (hcf-terraform) | `ci-title`, `ci-validate` calling `ci-terraform.yml` | `ci-title / check (pull_request)`, `ci-validate / check (pull_request)` |
 | Nix (regate53-deploy, nixos-cfg) | `ci-title`, `ci-validate` calling `ci-nix.yml` | `ci-title / check (pull_request)`, `ci-validate / check (pull_request)` |
 | Other (hcf-kube-base, renovate-config) | `ci-title`, plus a `ci-validate` of their own | `ci-title / check (pull_request)`, `ci-validate / check (pull_request)` |
-| Title only (hcf-workflows) | `ci-title` | `ci-title / check (pull_request)` |
+| Workflows (hcf-workflows) | `ci-title` and `cd-tag`, triggered directly, no wrappers | `ci-title / check (pull_request)` |
 
 ## Versioning and releases
 
@@ -45,10 +45,11 @@ PRs are squash-merged, so the PR title becomes the commit that svu reads:
 | `chore: ...` | none -- no tag, no release |
 
 A dependency update that changes a shipped binary should be titled `fix(deps):`
-so it gets released; regate53's Renovate config does this for crates.
+so it gets released; regate53's Renovate config does this for crates, and this
+repo's does it for every update, since each of its pins runs in every caller.
 
-This repo is tagged by hand. Tag a release once a change is merged, then bump
-the `@vX.Y.Z` in each caller (Renovate opens those PRs).
+This repo tags itself the same way: `cd-tag.yml` also runs on its own pushes to
+`main`. Renovate then opens the PRs that bump the `@vX.Y.Z` in each caller.
 
 ## Wrapper example
 

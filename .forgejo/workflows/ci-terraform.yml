@@ -1,9 +1,3 @@
-# To gate merges on this, name the caller workflow `ci-validate` and require
-# `ci-validate / check (pull_request)` in its branch protection for main.
-# The check job fails if any file isn't `terraform fmt`-clean, any root
-# module fails `terraform validate`, or tflint reports an issue. Nothing here
-# plans or applies: no backend is initialised and no provider credentials
-# are needed.
 name: ci-terraform
 
 on:
@@ -25,7 +19,7 @@ jobs:
   check:
     runs-on: ${{ inputs.runner_label }}
     env:
-      # One download per provider version rather than per root module.
+      # Download each provider once, not per root module.
       TF_PLUGIN_CACHE_DIR: /tmp/terraform-plugin-cache
     steps:
       - uses: actions/checkout@v7
@@ -50,11 +44,8 @@ jobs:
         run: terraform fmt -check -recursive -diff
 
       - name: Validate every root module
-        # Every directory holding a tracked .tf file counts as a root module.
-        # -backend=false: no state, no credentials. -lockfile=readonly: a PR
-        # whose providers don't match its committed .terraform.lock.hcl fails
-        # here rather than at the next apply. Keeps going after a failure so
-        # one run reports every broken module.
+        # -lockfile=readonly: a lock file mismatch fails here, not at the next apply.
+        # No `set -e`, so one run reports every broken module.
         run: |
           set -uo pipefail
           failed=""
@@ -75,8 +66,6 @@ jobs:
           fi
 
       - name: Lint
-        # --init fetches the plugin rulesets any .tflint.hcl declares; without
-        # one, tflint runs its bundled terraform ruleset. Warnings fail too.
         run: |
           set -euo pipefail
           tflint --init --recursive

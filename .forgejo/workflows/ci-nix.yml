@@ -1,8 +1,3 @@
-# To gate merges on this, name the caller workflow `ci-validate` and require
-# `ci-validate / check (pull_request)` in its branch protection for main.
-# The check job fails if `nix flake check` fails -- which evaluates every
-# nixosConfiguration and builds every check -- or if any configuration in
-# nixos_configurations doesn't build.
 name: ci-nix
 
 on:
@@ -21,19 +16,16 @@ on:
 
 jobs:
   check:
-    # hcf-kube-base's in-cluster runner has no KVM, so NixOS VM tests can't
-    # be flake checks here -- keep them out of `checks` and run them locally.
+    # The in-cluster runner has no KVM: keep NixOS VM tests out of `checks`.
     runs-on: ${{ inputs.runner_label }}
     env:
-      # The job already runs in a container, where Nix's build sandbox
-      # can't set up its namespaces.
+      # Nix's sandbox can't set up namespaces inside the job's container.
       NIX_CONFIG: |
         experimental-features = nix-command flakes
         sandbox = false
     steps:
-      # By hand: the nixos/nix image has git but no Node for
-      # actions/checkout. The token is in the fetch URL, not a remote, so it
-      # isn't persisted in .git/config.
+      # By hand: nixos/nix has no Node for actions/checkout. Token only in the
+      # fetch URL, so it isn't persisted in .git/config.
       - name: Check out the pull request
         env:
           TOKEN: ${{ github.token }}

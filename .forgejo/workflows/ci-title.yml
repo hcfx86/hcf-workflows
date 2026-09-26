@@ -1,17 +1,11 @@
-# Every hcf-zone repo runs this: PRs are squash-merged, so the title becomes
-# the commit on main that cd-tag.yml's svu reads to pick the next
-# version. Require `ci-title / check (pull_request)` in branch protection.
-#
-# Also triggered on pull_request directly, so it gates this repo's own PRs
-# without a wrapper -- and without a local `uses:` that would run the PR's
-# copy of the workflow it's meant to be checking.
+# PRs are squash-merged, so the title is the commit svu reads for the next version.
 name: ci-title
 
 on:
   workflow_call:
+  # Checks this repo's own PRs without a wrapper.
   pull_request:
-    # edited: a retitled PR must be rechecked. synchronize: the status is
-    # tied to the head commit, so each push needs its own.
+    # edited: a retitled PR needs rechecking. synchronize: each head commit needs its own status.
     types: [opened, edited, synchronize, reopened]
 
 jobs:
@@ -19,10 +13,7 @@ jobs:
     runs-on: codeberg-tiny
     steps:
       - name: Check PR title format
-        # PR titles are attacker-controlled input -- interpolating
-        # ${{ github.event.pull_request.title }} straight into the run:
-        # script would be a command-injection vector. Route it through env
-        # instead.
+        # Via env: the title is attacker-controlled, and inlining it in run: allows injection.
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
