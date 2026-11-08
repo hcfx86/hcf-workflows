@@ -13,7 +13,7 @@ env:
   # renovate: datasource=github-releases depName=hashicorp/terraform extractVersion=^v(?<version>.+)$
   TERRAFORM_VERSION: "1.17.1"
   # renovate: datasource=github-releases depName=terraform-linters/tflint extractVersion=^v(?<version>.+)$
-  TFLINT_VERSION: "0.65.0"
+  TFLINT_VERSION: "0.66.0"
 
 jobs:
   check:
