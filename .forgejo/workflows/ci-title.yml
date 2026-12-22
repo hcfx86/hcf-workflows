@@ -10,7 +10,7 @@ on:
 
 jobs:
   check:
-    runs-on: codeberg-tiny
+    runs-on: node
     steps:
       - name: Check PR title format
         # Via env: the title is attacker-controlled, and inlining it in run: allows injection.

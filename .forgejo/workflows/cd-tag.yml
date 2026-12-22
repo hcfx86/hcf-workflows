@@ -10,8 +10,8 @@ on:
 
 jobs:
   tag:
-    # No toolchain needed, so Codeberg's shared tiny runner is enough.
-    runs-on: codeberg-tiny
+    # No toolchain needed: node's image has the git, curl and tar this uses.
+    runs-on: node
     steps:
       # hcf-workflows is sha256, which actions/checkout can't fetch (forgejo/forgejo#9431).
       - uses: actions/checkout@v7
