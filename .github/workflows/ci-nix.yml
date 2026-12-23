@@ -3,38 +3,49 @@ name: ci-nix
 on:
   workflow_call:
     inputs:
-      runner_label:
+      runner:
         type: string
         required: false
-        default: nix
-        description: "runs-on label for the job. Needs nix and git; the nix runner is nixos/nix."
+        default: hcf-arc
+        description: "runs-on label: ubuntu-latest for public repos, hcf-arc for private ones"
+      container_image:
+        type: string
+        required: false
+        # renovate-image
+        default: "nixos/nix:2.35.4"
+        description: "Image the job runs in. Needs nix, git and base64."
       nixos_configurations:
         type: string
         required: false
         default: ""
         description: "nixosConfigurations to build, separated by spaces or newlines (e.g. box1). Skipped when empty: flake check still evaluates them, but only a build catches a package that fails to build."
 
+permissions:
+  contents: read
+
 jobs:
   check:
     # The in-cluster runner has no KVM: keep NixOS VM tests out of `checks`.
-    runs-on: ${{ inputs.runner_label }}
+    runs-on: ${{ inputs.runner }}
+    container: ${{ inputs.container_image }}
     env:
       # Nix's sandbox can't set up namespaces inside the job's container.
       NIX_CONFIG: |
         experimental-features = nix-command flakes
         sandbox = false
     steps:
-      # By hand: nixos/nix has no Node for actions/checkout. Token only in the
-      # fetch URL, so it isn't persisted in .git/config.
+      # By hand: actions/checkout's Node can't run on nixos/nix, which has no
+      # FHS loader. The token goes in a header, so it isn't persisted.
       - name: Check out the pull request
         env:
           TOKEN: ${{ github.token }}
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
         run: |
           set -eu
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
           git init -q .
-          git fetch -q --depth 1 \
-            "https://oauth2:${TOKEN}@codeberg.org/${GITHUB_REPOSITORY}.git" \
-            "${GITHUB_REF}"
+          git -c http.extraHeader="Authorization: basic ${auth}" \
+            fetch -q --depth 1 "$REPO_URL" "${GITHUB_REF}"
           git checkout -q FETCH_HEAD
 
       - name: Flake checks

@@ -1,0 +1,57 @@
+name: cd-tag
+
+# The caller's job needs `permissions: contents: write` to push the tag. A tag
+# pushed with github.token starts no workflows, so a release can't trigger on
+# it: chain cd-release.yml off this workflow's `tag` output instead.
+on:
+  workflow_call:
+    inputs:
+      runner:
+        type: string
+        required: false
+        default: ubuntu-latest
+        description: "runs-on label: ubuntu-latest for public repos, hcf-arc for private ones"
+    outputs:
+      tag:
+        description: "The tag pushed, e.g. v1.2.3, or empty when there was nothing to release"
+        value: ${{ jobs.tag.outputs.tag }}
+
+permissions:
+  contents: write
+
+jobs:
+  tag:
+    runs-on: ${{ inputs.runner }}
+    outputs:
+      tag: ${{ steps.next.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          # svu needs every tag to find the last release.
+          fetch-depth: 0
+
+      - name: Install svu
+        env:
+          # renovate: datasource=github-releases depName=caarlos0/svu extractVersion=^v(?<version>.+)$
+          SVU_VERSION: "3.4.1"
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/caarlos0/svu/releases/download/v${SVU_VERSION}/svu_${SVU_VERSION}_linux_amd64.tar.gz" \
+            | tar xz svu
+          chmod +x svu
+
+      - name: Compute and push next tag
+        id: next
+        run: |
+          set -euo pipefail
+          # No --always: it bumps patch on chore-only merges, releasing nothing new.
+          CURRENT_TAG="$(./svu current)"
+          NEW_TAG="$(./svu next)"
+          if [ "$NEW_TAG" = "$CURRENT_TAG" ]; then
+            echo "No feat/fix/breaking commits since ${CURRENT_TAG} -- not tagging."
+            exit 0
+          fi
+          echo "Tagging ${NEW_TAG}"
+          git tag "$NEW_TAG"
+          git push origin "$NEW_TAG"
+          echo "tag=${NEW_TAG}" >> "$GITHUB_OUTPUT"

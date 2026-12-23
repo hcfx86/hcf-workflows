@@ -3,11 +3,17 @@ name: ci-terraform
 on:
   workflow_call:
     inputs:
-      runner_label:
+      runner:
         type: string
         required: false
-        default: node
-        description: "runs-on label for the job. Any Debian-based image with curl and git works; terraform and tflint are installed by the job."
+        default: hcf-arc
+        description: "runs-on label: ubuntu-latest for public repos, hcf-arc for private ones"
+      container_image:
+        type: string
+        required: false
+        # renovate-image
+        default: "node:26.12.1-trixie"
+        description: "Image the job runs in. Any Debian-based image with curl and git works; terraform and tflint are installed by the job."
 
 env:
   # renovate: datasource=github-releases depName=hashicorp/terraform extractVersion=^v(?<version>.+)$
@@ -15,14 +21,20 @@ env:
   # renovate: datasource=github-releases depName=terraform-linters/tflint extractVersion=^v(?<version>.+)$
   TFLINT_VERSION: "0.65.0"
 
+permissions:
+  contents: read
+
 jobs:
   check:
-    runs-on: ${{ inputs.runner_label }}
+    runs-on: ${{ inputs.runner }}
+    container: ${{ inputs.container_image }}
     env:
       # Download each provider once, not per root module.
       TF_PLUGIN_CACHE_DIR: /tmp/terraform-plugin-cache
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Install terraform and tflint
         run: |

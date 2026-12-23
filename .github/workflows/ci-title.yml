@@ -3,14 +3,18 @@ name: ci-title
 
 on:
   workflow_call:
-  # Checks this repo's own PRs without a wrapper.
-  pull_request:
-    # edited: a retitled PR needs rechecking. synchronize: each head commit needs its own status.
-    types: [opened, edited, synchronize, reopened]
+    inputs:
+      runner:
+        type: string
+        required: false
+        default: ubuntu-latest
+        description: "runs-on label: ubuntu-latest for public repos, hcf-arc for private ones"
+
+permissions: {}
 
 jobs:
   check:
-    runs-on: node
+    runs-on: ${{ inputs.runner }}
     steps:
       - name: Check PR title format
         # Via env: the title is attacker-controlled, and inlining it in run: allows injection.

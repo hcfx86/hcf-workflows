@@ -1,0 +1,33 @@
+# This repo's own PR gate. It calls the workflows from the PR's checkout, so a
+# change is exercised before it is tagged for every caller.
+name: self-ci
+
+on:
+  pull_request:
+    # edited: a retitled PR needs rechecking. synchronize: each head commit needs its own status.
+    types: [opened, edited, synchronize, reopened]
+
+permissions: {}
+
+jobs:
+  ci-title:
+    uses: ./.github/workflows/ci-title.yml
+
+  actionlint:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint the workflows
+        env:
+          # renovate: datasource=github-releases depName=rhysd/actionlint extractVersion=^v(?<version>.+)$
+          ACTIONLINT_VERSION: "1.7.12"
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz" \
+            | tar xz actionlint
+          ./actionlint -color

@@ -3,10 +3,15 @@ name: ci-build
 on:
   workflow_call:
     inputs:
-      runner_label:
+      runner:
+        type: string
+        required: false
+        default: ubuntu-latest
+        description: "runs-on label: ubuntu-latest for public repos, hcf-arc for private ones"
+      container_image:
         type: string
         required: true
-        description: "runs-on label for the build job (e.g. rust, c)"
+        description: "Toolchain image the job runs in (e.g. rust:1.99.1-trixie)"
       build_command:
         type: string
         required: true
@@ -15,7 +20,7 @@ on:
         type: string
         required: false
         default: ""
-        description: "Optional shell command run before build_command to fetch dependencies (e.g. npm ci). Skipped when empty."
+        description: "Optional shell command run before build_command to fetch dependencies (e.g. cargo install cargo-deny). Skipped when empty."
       fmt_check_command:
         type: string
         required: false
@@ -31,33 +36,36 @@ on:
         required: false
         default: ""
         description: "Optional shell command run after lint_command to validate the build (e.g. cargo test). Skipped when empty. May span several lines; the first failing one fails the job."
-      cargo_target_cache:
-        type: boolean
+      cache_paths:
+        type: string
         required: false
-        default: true
-        description: "Whether to keep the shared CARGO_TARGET_DIR the rust runner sets, so a PR doesn't recompile every dependency. Set false to build into the repo's own target/ instead, which is how you rule the cache out when a build fails oddly. No effect on a runner that sets no cache of its own, or for a language that ignores the variable."
+        default: ""
+        description: "Paths to keep between runs with actions/cache, one per line (e.g. /usr/local/cargo/registry and target). Skipped when empty."
+      cache_key_files:
+        type: string
+        required: false
+        default: ""
+        description: "Glob of the files whose contents key the cache (e.g. Cargo.lock). A run with different contents restores the newest cache and saves a new one."
+
+permissions:
+  contents: read
 
 jobs:
   check:
-    runs-on: ${{ inputs.runner_label }}
+    runs-on: ${{ inputs.runner }}
+    container: ${{ inputs.container_image }}
     steps:
-      # actions/checkout needs Node, which toolchain images like rust lack.
-      - name: Install Node for actions/checkout
-        run: |
-          set -euo pipefail
-          if ! command -v node >/dev/null; then
-            apt-get update -qq
-            apt-get install -y --no-install-recommends nodejs
-            rm -rf /var/lib/apt/lists/*
-          fi
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: actions/checkout@v7
-
-      # Its own step, not part of the install step: that one is skipped when a
-      # caller passes no command, which would skip the opt-out too.
-      - name: Build into the repo's own target dir
-        if: inputs.cargo_target_cache == false
-        run: echo "CARGO_TARGET_DIR=target" >> "$GITHUB_ENV"
+      - name: Restore the build cache
+        if: inputs.cache_paths != ''
+        uses: actions/cache@v6.1.0
+        with:
+          path: ${{ inputs.cache_paths }}
+          key: ci-build-${{ inputs.container_image }}-${{ hashFiles(inputs.cache_key_files) }}
+          restore-keys: ci-build-${{ inputs.container_image }}-
 
       - name: Install dependencies
         if: inputs.install_build_deps_command != ''

@@ -1,0 +1,14 @@
+# Tags this repo's merges; Renovate then bumps the @vX.Y.Z in each caller.
+name: self-cd
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  cd-tag:
+    uses: ./.github/workflows/cd-tag.yml
+    permissions:
+      contents: write

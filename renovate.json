@@ -1,7 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
-    "local>hcf-zone/renovate-config"
+    "local>hcfx86/renovate-config"
   ],
   "packageRules": [
     {
