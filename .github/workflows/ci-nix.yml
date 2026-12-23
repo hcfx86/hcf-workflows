@@ -12,7 +12,7 @@ on:
         type: string
         required: false
         # renovate-image
-        default: "nixos/nix:2.35.4"
+        default: "nixos/nix:2.36.1"
         description: "Image the job runs in. Needs nix, git and base64."
       nixos_configurations:
         type: string
