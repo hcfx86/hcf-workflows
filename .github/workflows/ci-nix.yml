@@ -43,6 +43,8 @@ jobs:
         run: |
           set -eu
           auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          # The runner owns the workspace and this container runs as root.
+          git config --global --add safe.directory "$PWD"
           git init -q .
           git -c http.extraHeader="Authorization: basic ${auth}" \
             fetch -q --depth 1 "$REPO_URL" "${GITHUB_REF}"
