@@ -7,7 +7,7 @@ wrappers in `.github/workflows/` that call these at a pinned tag.
 | --- | --- |
 | `ci-title.yml` | PR title must be `feat:`, `fix:` or `chore:` (optional scope, optional `!`) |
 | `ci-build.yml` | Install deps, fmt check, build, lint, test: commands passed as inputs |
-| `ci-terraform.yml` | `terraform fmt -check`, `validate` in every root module, `tflint` |
+| `ci-terraform.yml` | `terraform fmt -check`, `validate` in every root module (directories with a lockfile), `tflint` |
 | `ci-nix.yml` | `nix flake check`, then builds the nixosConfigurations passed in |
 | `cd-tag.yml` | Tags the next semver from the commits since the last tag; outputs it as `tag` |
 | `cd-release.yml` | Builds the binary at `tag` and uploads it to a GitHub release |

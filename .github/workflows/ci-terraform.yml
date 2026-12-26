@@ -57,11 +57,14 @@ jobs:
 
       - name: Validate every root module
         # -lockfile=readonly: a lock file mismatch fails here, not at the next apply.
+        # A root module is a directory with a .terraform.lock.hcl; child modules
+        # under modules/ are validated transitively by their root.
         # No `set -e`, so one run reports every broken module.
         run: |
           set -uo pipefail
           failed=""
           for dir in $(git ls-files '*.tf' | xargs -rn1 dirname | sort -u); do
+            [ -f "${dir}/.terraform.lock.hcl" ] || continue
             echo "::group::${dir}"
             if terraform -chdir="$dir" init -backend=false -lockfile=readonly -input=false -no-color \
                 && terraform -chdir="$dir" validate -no-color; then
